@@ -90,7 +90,7 @@ function matrix(){
  if(gyro&&ori){const r=Math.PI/180,al=ori.alpha*r,b=ori.beta*r,g=ori.gamma*r,n=((screen.orientation&&screen.orientation.angle)||0)*r;
   const cA=Math.cos(al),sA=Math.sin(al),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
   const R=[[cA*cG-sA*sB*sG,-cB*sA,cA*sG+cG*sA*sB],[cG*sA+cA*sB*sG,cA*cB,sA*sG-cA*cG*sB],[-cB*sG,sB,cB*cG]];
-  const S=[[Math.cos(n),-Math.sin(n),0],[Math.sin(n),Math.cos(n),0],[0,0,1]];
+  const S=[[Math.cos(n),Math.sin(n),0],[-Math.sin(n),Math.cos(n),0],[0,0,1]];
   const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(R[i][0]*S[0][j]+R[i][1]*S[1][j]+R[i][2]*S[2][j]);
   if(head==null)head=Math.atan2(o[6],-o[7]);
   const C=Math.cos(head),N=Math.sin(head);for(let j=0;j<9;j+=3){const x=o[j],y=o[j+1];o[j]=x*C+y*N;o[j+1]=-x*N+y*C}
