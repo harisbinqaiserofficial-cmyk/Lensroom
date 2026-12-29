@@ -132,7 +132,8 @@ addEventListener('deviceorientation',e=>{if(e.alpha==null)return;ori=e});
 let last;st.onpointerdown=e=>{if(e.target===c){last=e;c.setPointerCapture(e.pointerId)}};
 st.onpointermove=e=>{if(!last)return;yaw+=(e.clientX-last.clientX)*.005/$('zoom').value;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-last.clientY)*.005/$('zoom').value));last=e};
 st.onpointerup=st.onpointercancel=()=>last=null;
-$('full').onclick=async()=>{head=null;st.classList.add('big');try{await st.requestFullscreen();await screen.orientation.lock('landscape')}catch(e){}};
+$('full').onclick=async()=>{head=null;const o=screen.orientation,side=o&&o.type.startsWith('landscape')?o.type:'landscape';st.classList.add('big');try{await st.requestFullscreen();await o.lock(side)}catch(e){}};
+if(screen.orientation)screen.orientation.addEventListener('change',()=>head=null);
 function leave(){st.classList.remove('big');if(document.fullscreenElement)document.exitFullscreen()}
 $('exit').onclick=leave;document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)st.classList.remove('big')});
 draw();
