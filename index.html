@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lensroom VR Player</title>
+<meta name="claude:search" content="A VR video player for videos on your phone. Open a file and watch it full, as a two-eye headset view, or as a 360 view you look around by dragging or moving the phone. Supports side-by-side video, zoom, lens size, speed and rotation.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#eef3f2;--panel:#fff;--ink:#10272b;--line:#c5d5d3;--on:#0b7a75;--onink:#fff;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1a1d;--panel:#14282c;--ink:#e3f1ef;--line:#2b464a;--on:#5fd3c6;--onink:#06201e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1a1d;--panel:#14282c;--ink:#e3f1ef;--line:#2b464a;--on:#5fd3c6;--onink:#06201e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:12px}h1{font-size:22px;margin:4px 0 10px}
+#stage{position:relative;background:#000;aspect-ratio:16/9;border-radius:10px;overflow:hidden;touch-action:none}
+#stage:fullscreen{aspect-ratio:auto;border-radius:0}
+canvas{width:100%;height:100%;display:block}
+#msg{position:absolute;inset:0;display:grid;place-items:center;color:#cfe;text-align:center;padding:20px;pointer-events:none}
+#exit{position:absolute;top:8px;right:8px;display:none;opacity:.5}#stage.big #exit{display:block}
+#stage.big{position:fixed;inset:0;z-index:9;aspect-ratio:auto;border-radius:0}
+button,.open{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+button[aria-pressed=true],.open{background:var(--on);color:var(--onink);border-color:var(--on)}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}.row>button{flex:1}
+label.s{display:grid;grid-template-columns:130px 1fr;gap:8px;margin-top:10px;align-items:center}
+input[type=range]{width:100%;accent-color:var(--on)}.open{display:block;text-align:center;margin-top:10px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}.open:focus-within{outline:3px solid var(--ink)}
+</style></head><body><main>
+<h1>Lensroom</h1>
+<div id="stage"><canvas id="c"></canvas><div id="msg">Open a video to start</div><button id="exit">Exit</button></div>
+<label class="open">Open video<input type="file" id="file" accept="video/*"></label>
+<div class="row"><button id="play">Play</button><button id="full">Full screen</button></div>
+<input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
+<div class="row" id="views"><button data-v="0" aria-pressed="true">Full view</button><button data-v="1" aria-pressed="false">VR headset</button><button data-v="2" aria-pressed="false">360°</button></div>
+<div class="row"><button id="sbs" aria-pressed="false">SBS video</button><button id="split" aria-pressed="false">360° split</button><button id="rot">Rotate</button><button id="gyro" aria-pressed="false">Motion</button></div>
+<label class="s">Zoom<input type="range" id="zoom" min="0.5" max="2.5" step="0.05" value="1"></label>
+<label class="s">Lens spacing (60 mm)<input type="range" id="spc" min="50" max="75" step="1" value="60"></label>
+<label class="s">Screen distance (42 mm)<input type="range" id="dist" min="30" max="60" step="1" value="42"></label>
+<label class="s">View per eye (70°)<input type="range" id="fov" min="50" max="100" step="1" value="70"></label>
+<label class="s">Lens height<input type="range" id="lift" min="-15" max="15" step="0.5" value="0"></label>
+<label class="s">Colour edge fix<input type="range" id="fix" min="-10" max="10" step="1" value="0"></label>
+<label class="s">Phone width<input type="range" id="scr" min="120" max="175" step="1" value="150"></label>
+<label class="row"><input type="checkbox" id="dis" checked> Lens distortion correction</label>
+<button id="centre">Recentre view</button> <span id="note" role="status"></span>
+<label class="s">Speed <select id="speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+</main>
+<script>
+const $=i=>document.getElementById(i),v=document.createElement('video');v.playsInline=true;v.loop=false;
+const c=$('c'),gl=c.getContext('webgl'),st=$('stage');
+let view=0,sbs=0,split=0,rot=0,yaw=0,pitch=0,gyro=0,ori=null,a0=null,url;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const p=gl.createProgram();
+gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 q;void main(){q=a;gl_Position=vec4(a,0,1);}'));
+gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 q;uniform sampler2D t;
+uniform float view,sbs,split,rot,zoom,asp,vasp,scr,spc,dist,fov,lift,dis,fix,hov,prog,playing,look;uniform mat3 m;
+vec2 turn(vec2 u){if(rot<.5)return u;if(rot<1.5)return vec2(u.y,1.-u.x);if(rot<2.5)return 1.-u;return vec2(1.-u.y,u.x);}
+float ratio(){return mod(rot,2.)>.5?1./vasp:vasp;}
+vec3 pick(vec2 u,float eye){if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)return vec3(0);u=turn(u);if(sbs>.5)u.x=(u.x+eye)*.5;return texture2D(t,u).rgb;}
+vec3 world(vec2 tn,float eye){vec3 d=normalize(m*vec3(tn,-1.));
+ if(view>1.5)return pick(vec2(fract(atan(d.x,d.y)/6.2831853+.5),.5-asin(clamp(d.z,-1.,1.))/3.1415927),eye);
+ if(d.y<=0.)return vec3(0);float w=.6*zoom;vec2 h=d.xz/d.y/vec2(w,w/ratio());return pick(vec2(h.x*.5+.5,.5-h.y*.5),eye);}
+vec3 bar(vec3 c,vec2 tn){vec3 d=normalize(m*vec3(tn,-1.));float az=atan(d.x,d.y),el=asin(clamp(d.z,-1.,1.));
+ float i=floor(az/.2+2.);vec2 b=vec2((fract(az/.2+2.)-.5)*.2,el+.52)/.07;
+ if(look<.5||i<0.||i>3.||abs(b.x)>1.2||abs(b.y)>1.)return c;
+ bool on=abs(i-hov)<.5;vec3 k=on?vec3(.1,.5,.47):vec3(.14);float x=b.x,y=abs(b.y);bool ink=false;
+ if(i<.5)ink=y<.5&&(abs(x+.3-y*.6)<.13||abs(x-.2-y*.6)<.13);
+ else if(i<1.5)ink=playing>.5?y<.5&&abs(abs(x)-.25)<.12:x>-.3&&x<.5&&y<(.5-x)*.65;
+ else if(i<2.5)ink=y<.5&&(abs(x-.3+y*.6)<.13||abs(x+.2+y*.6)<.13);
+ else{float r=length(b);ink=r<.15||abs(r-.5)<.09;}
+ if(on&&b.y<-.75&&(x/2.4+.5)<prog)ink=true;return ink?vec3(1):k;}
+void main(){
+ bool two=view>.5&&(view<1.5||split>.5);
+ if(!two){if(view>1.5){gl_FragColor=vec4(world(q*vec2(asp,1.)*.7/zoom,0.),1);return;}
+  float r=ratio();vec2 f=asp>r?vec2(r/asp,1.):vec2(1.,asp/r);vec2 u=q/(f*zoom)*.5+.5;gl_FragColor=vec4(pick(vec2(u.x,1.-u.y),0.),1);return;}
+ float eye=step(0.,q.x);vec2 mm=q*vec2(scr,scr/asp)*.5;
+ vec2 tn=(mm-vec2((eye*2.-1.)*spc*.5,lift))/dist;float r2=dot(tn,tn);
+ if(dis>.5)tn*=1.+.34*r2+.55*r2*r2;
+ float lim=tan(radians(fov*.5));lim*=dis>.5?1.+.34*lim*lim+.55*lim*lim*lim*lim:1.;
+ if(length(tn)>lim*1.2||abs(q.x)<.004){gl_FragColor=vec4(0,0,0,1);return;}
+ float z=view>1.5?1./zoom:1.,k=fix*.004*r2;
+ vec3 c=vec3(world(tn*z*(1.+k),eye).r,world(tn*z,eye).g,world(tn*z*(1.-k),eye).b);
+ c=bar(c,tn);float l=length(tn);
+ if(look>.5&&l<.03)c=vec3(1);if(prog>0.&&abs(l-.055)<.01&&fract(atan(tn.x,tn.y)/6.2831853)<prog)c=vec3(.37,.83,.78);
+ gl_FragColor=vec4(c,1);}`));
+gl.linkProgram(p);gl.useProgram(p);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const al=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+const U=n=>gl.getUniformLocation(p,n);
+let head=null,hov=-1,since=0,done=false;
+function matrix(){
+ if(gyro&&ori){const r=Math.PI/180,al=ori.alpha*r,b=ori.beta*r,g=ori.gamma*r,n=((screen.orientation&&screen.orientation.angle)||0)*r;
+  const cA=Math.cos(al),sA=Math.sin(al),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+  const R=[[cA*cG-sA*sB*sG,-cB*sA,cA*sG+cG*sA*sB],[cG*sA+cA*sB*sG,cA*cB,sA*sG-cA*cG*sB],[-cB*sG,sB,cB*cG]];
+  const S=[[Math.cos(n),-Math.sin(n),0],[Math.sin(n),Math.cos(n),0],[0,0,1]];
+  const o=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++)o.push(R[i][0]*S[0][j]+R[i][1]*S[1][j]+R[i][2]*S[2][j]);
+  if(head==null)head=Math.atan2(o[6],-o[7]);
+  const C=Math.cos(head),N=Math.sin(head);for(let j=0;j<9;j+=3){const x=o[j],y=o[j+1];o[j]=x*C+y*N;o[j+1]=-x*N+y*C}
+  return o}
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ return[cy,sy,0, sy*sp,-cy*sp,cp, sy*cp,-cy*cp,-sp];
+}
+function gaze(M,on){const x=-M[6],y=-M[7],z=-M[8],az=Math.atan2(x,y),el=Math.asin(Math.max(-1,Math.min(1,z)));
+ let h=-1;const i=Math.floor(az/.2+2);if(on&&Math.abs(el+.52)<.07&&i>=0&&i<4)h=i;
+ const now=performance.now();if(h!==hov){hov=h;since=now;done=false}
+ const pr=h<0||done?0:Math.min(1,(now-since)/1500);
+ if(pr===1){done=true;if(h===0)v.currentTime-=10;else if(h===1)$('play').onclick();else if(h===2)v.currentTime+=10;else recentre()}
+ return pr}
+function recentre(){head=null;yaw=pitch=0}
+function draw(){requestAnimationFrame(draw);
+ const d=Math.min(devicePixelRatio,2),w=c.clientWidth*d|0,h=c.clientHeight*d|0;
+ if(c.width!=w||c.height!=h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}
+ if(v.readyState<2)return;
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,v);
+ const set={view,sbs,split,rot,zoom:+$('zoom').value,scr:+$('scr').value,spc:+$('spc').value,dist:+$('dist').value,fov:+$('fov').value,lift:+$('lift').value,dis:$('dis').checked?1:0,fix:+$('fix').value,asp:w/h,vasp:(v.videoWidth/(sbs?2:1))/v.videoHeight};
+ for(const k in set)gl.uniform1f(U(k),set[k]);
+ const M=matrix(),look=view===1||(view===2&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,hov,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
+ if(!seeking&&v.duration)$('seek').value=v.currentTime/v.duration*1000;
+}
+let seeking=false;
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);v.src=url;$('msg').textContent='';v.playbackRate=+$('speed').value;v.play().catch(()=>{})};
+v.onerror=()=>$('msg').textContent='This video format can’t play here. Try an MP4 (H.264) file.';
+v.onplay=()=>$('play').textContent='Pause';v.onpause=()=>$('play').textContent='Play';
+$('play').onclick=()=>v.paused?v.play().catch(()=>{}):v.pause();
+$('seek').oninput=e=>{seeking=true;if(v.duration)v.currentTime=e.target.value/1000*v.duration};$('seek').onchange=()=>seeking=false;
+$('speed').onchange=e=>v.playbackRate=+e.target.value;
+$('views').onclick=e=>{if(!e.target.dataset.v)return;view=+e.target.dataset.v;for(const b of $('views').children)b.setAttribute('aria-pressed',b===e.target);if(view&&!gyro)$('gyro').onclick()};
+const tog=(id,fn)=>$(id).onclick=()=>{const on=fn();$(id).setAttribute('aria-pressed',!!on)};
+tog('sbs',()=>sbs=1-sbs);tog('split',()=>split=1-split);
+$('rot').onclick=()=>rot=(rot+1)%4;
+function motion(){gyro=1-gyro;head=null;ori=null;$('note').textContent='';if(gyro)setTimeout(()=>{if(gyro&&!ori)$('note').textContent='No sensor data here. Open the downloaded file from an https web address in Chrome.'},1500);if(gyro&&window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)DeviceOrientationEvent.requestPermission().catch(()=>{});return gyro}
+tog('gyro',motion);$('centre').onclick=recentre;
+addEventListener('deviceorientation',e=>{if(e.alpha==null)return;ori=e});
+let last;st.onpointerdown=e=>{if(e.target===c){last=e;c.setPointerCapture(e.pointerId)}};
+st.onpointermove=e=>{if(!last)return;yaw+=(e.clientX-last.clientX)*.005/$('zoom').value;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-last.clientY)*.005/$('zoom').value));last=e};
+st.onpointerup=st.onpointercancel=()=>last=null;
+$('full').onclick=async()=>{head=null;st.classList.add('big');try{await st.requestFullscreen();await screen.orientation.lock('landscape')}catch(e){}};
+function leave(){st.classList.remove('big');if(document.fullscreenElement)document.exitFullscreen()}
+$('exit').onclick=leave;document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)st.classList.remove('big')});
+draw();
+</script></body></html>
