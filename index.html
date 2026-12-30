@@ -163,13 +163,15 @@ function paint(pr){const dur=v.duration||0,at=dur?v.currentTime/dur:0,labels=row
  x2.fillStyle='#fff';x2.fillText('Volume '+Math.round(v.volume*100)+'%',512,426);x2.fillStyle='#455';x2.fillRect(50,455,924,24);x2.fillStyle='#5fd3c6';x2.fillRect(50,455,924*v.volume,24);
  if(hov[0]==='v'){x2.fillStyle='#fff';x2.fillRect(48+924*hov.slice(1)/100,445,5,44)}
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,menu)}
+let shown=false;
 function gaze(M,on){
  const r=rot%2?v.videoHeight/(v.videoWidth/(sbs?2:1)):(v.videoWidth/(sbs?2:1))/v.videoHeight;
  mtop=view===1?-Math.min(Math.atan(.6*$('zoom').value/r),.8)-.05:-.45;
  const az=Math.atan2(-M[6],-M[7]),el=Math.asin(Math.max(-1,Math.min(1,-M[8]))),u=az/1.1+.5,y=(mtop-el)/.525*5,now=performance.now();
  let h='';ret=0;
+ shown=on&&!pending&&el<Math.min(mtop+(shown?.22:.12),shown?-.08:-.15);
  if(pending){hov='';paint(0);return Math.max(.01,1-(pending-now)/3000)}
- if(on&&u>=0&&u<1&&y>-.3&&y<5){ret=1;const j=Math.floor(y);
+ if(shown&&u>=0&&u<1&&y>-.3&&y<5){ret=1;const j=Math.floor(y);
   if(j===4)h='v'+Math.round(Math.max(0,Math.min(1,(u*1024-50)/924))*20)*5;
   else if(j<=0)h='t'+Math.round(Math.max(0,Math.min(1,(u*1024-50)/924))*100);
   else if(j>0){const i=Math.floor(u*rows[j-1].length);if(rows[j-1][i][1])h=(j-1)+':'+i}}
@@ -192,7 +194,7 @@ function draw(){requestAnimationFrame(draw);
  for(const k in set)gl.uniform1f(U(k),set[k]);
  const raw=matrix();
  if(pending&&performance.now()>=pending){anchor={az:Math.atan2(-raw[6],-raw[7]),el:Math.max(-1.4,Math.min(1.4,Math.asin(Math.max(-1,Math.min(1,-raw[8])))))};pending=0;$('note').textContent='Video recentred.'}
- const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,ret,top:mtop,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
+ const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look:shown?1:0,ret,top:mtop,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
  if(!seeking&&v.duration)$('seek').value=v.currentTime/v.duration*1000;
 }
 let seeking=false;
