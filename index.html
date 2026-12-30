@@ -54,7 +54,7 @@ function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShade
 const p=gl.createProgram();
 gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 q;void main(){q=a;gl_Position=vec4(a,0,1);}'));
 gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 q;uniform sampler2D t;
-uniform float view,sbs,split,rot,zoom,asp,vasp,scr,spc,dist,fov,lift,dis,fix,hov,prog,playing,look,fx,sharp,scene,bright,amb,glow,tm;uniform mat3 m;uniform sampler2D g;uniform vec2 tx;
+uniform float view,sbs,split,rot,zoom,asp,vasp,scr,spc,dist,fov,lift,dis,fix,hov,prog,playing,look,ret,fx,sharp,scene,bright,amb,glow,tm;uniform mat3 m;uniform sampler2D g;uniform vec2 tx;
 vec2 turn(vec2 u){if(rot<.5)return u;if(rot<1.5)return vec2(u.y,1.-u.x);if(rot<2.5)return 1.-u;return vec2(1.-u.y,u.x);}
 float ratio(){return mod(rot,2.)>.5?1./vasp:vasp;}
 vec2 tex(vec2 u,float eye){u=turn(u);if(sbs>.5)u.x=(u.x+eye)*.5;return u;}
@@ -112,7 +112,7 @@ void main(){
  float z=view>1.5?1./zoom:1.,k=fix*.004*r2;
  vec3 c=world(tn*z,eye);if(k!=0.){c.r=world(tn*z*(1.+k),eye).r;c.b=world(tn*z*(1.-k),eye).b;}
  c=bar(c,tn);float l=length(tn);
- if(look>.5&&l<.03)c=vec3(1);if(prog>0.&&abs(l-.055)<.01&&fract(atan(tn.x,tn.y)/6.2831853)<prog)c=vec3(.37,.83,.78);
+ if(ret>.5&&l<.02)c=vec3(1);if(prog>0.&&abs(l-.055)<.01&&fract(atan(tn.x,tn.y)/6.2831853)<prog)c=vec3(.37,.83,.78);
  gl_FragColor=vec4(c,1);}`));
 gl.linkProgram(p);gl.useProgram(p);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -129,7 +129,7 @@ let anchor={az:0,el:0},pending=0,d3=0,amb=1;
 function anchored(M){const ca=Math.cos(anchor.az),sa=Math.sin(anchor.az),ce=Math.cos(anchor.el),se=Math.sin(anchor.el),o=[];
  for(let j=0;j<9;j+=3){const x=M[j]*ca-M[j+1]*sa,y=M[j]*sa+M[j+1]*ca,z=M[j+2];o.push(x,y*ce+z*se,z*ce-y*se)}return o}
 function reset(){head=null;yaw=pitch=0;anchor={az:0,el:0};pending=0}
-let head=null,hov=-1,since=0,done=false;
+let ret=0,head=null,hov=-1,since=0,done=false;
 function matrix(){
  if(gyro&&ori){const r=Math.PI/180,al=ori.alpha*r,b=ori.beta*r,g=ori.gamma*r,n=((screen.orientation&&screen.orientation.angle)||0)*r;
   const cA=Math.cos(al),sA=Math.sin(al),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
@@ -143,7 +143,8 @@ function matrix(){
  return[cy,sy,0, sy*sp,-cy*sp,cp, sy*cp,-cy*cp,-sp];
 }
 function gaze(M,on){
- if(pending){hov=-1;return Math.max(.01,1-(pending-performance.now())/3000)}const x=-M[6],y=-M[7],z=-M[8],az=Math.atan2(x,y),el=Math.asin(Math.max(-1,Math.min(1,z)));
+ if(pending){ret=0;hov=-1;return Math.max(.01,1-(pending-performance.now())/3000)}const x=-M[6],y=-M[7],z=-M[8],az=Math.atan2(x,y),el=Math.asin(Math.max(-1,Math.min(1,z)));
+ ret=on&&el<-.35&&Math.abs(az)<.55?1:0;
  let h=-1;const i=Math.floor(az/.2+2);if(on&&Math.abs(el+.52)<.07&&i>=0&&i<4)h=i;
  const now=performance.now();if(h!==hov){hov=h;since=now;done=false}
  const pr=h<0||done?0:Math.min(1,(now-since)/1500);
@@ -163,7 +164,7 @@ function draw(){requestAnimationFrame(draw);
  for(const k in set)gl.uniform1f(U(k),set[k]);
  const raw=matrix();
  if(pending&&performance.now()>=pending){anchor={az:Math.atan2(-raw[6],-raw[7]),el:Math.max(-1.4,Math.min(1.4,Math.asin(Math.max(-1,Math.min(1,-raw[8])))))};pending=0;$('note').textContent='Video recentred.'}
- const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,hov,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
+ const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,ret,hov,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
  if(!seeking&&v.duration)$('seek').value=v.currentTime/v.duration*1000;
 }
 let seeking=false;
