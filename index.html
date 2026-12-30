@@ -44,6 +44,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}.open:focus-wi
 <label class="s">Phone width<input type="range" id="scr" min="120" max="175" step="1" value="150"></label>
 <label class="row"><input type="checkbox" id="dis" checked> Lens distortion correction</label>
 <button id="centre">Recentre view</button> <span id="note" role="status"></span>
+<label class="s">Volume<input type="range" id="vol" min="0" max="1" step="0.05" value="1"></label>
 <label class="s">Speed <select id="speed"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
 </main>
 <script>
@@ -95,7 +96,7 @@ vec3 world(vec2 tn,float eye){vec3 d=normalize(m*vec3(tn,-1.));
  if(view>1.5)return pick(vec2(fract(atan(d.x,d.y)/6.2831853+.5),.5-asin(clamp(d.z,-1.,1.))/3.1415927),eye);
  if(d.y<=0.)return back(d,eye);float w=.6*zoom;vec2 h=d.xz/d.y/vec2(w,w/ratio()),u=vec2(h.x*.5+.5,.5-h.y*.5);
  if(abs(h.x)<=1.&&abs(h.y)<=1.)return pick(u,eye);return back(d,eye)+halo(u,eye);}
-vec3 bar(vec3 c,vec2 tn){vec3 d=normalize(m*vec3(tn,-1.));vec2 u=vec2(atan(d.x,d.y)/1.1+.5,(top-asin(clamp(d.z,-1.,1.)))/.42);
+vec3 bar(vec3 c,vec2 tn){vec3 d=normalize(m*vec3(tn,-1.));vec2 u=vec2(atan(d.x,d.y)/1.1+.5,(top-asin(clamp(d.z,-1.,1.)))/.525);
  if(look<.5||u.x<0.||u.x>1.||u.y<0.||u.y>1.)return c;return mix(c,texture2D(mn,u).rgb,.92);}
 void main(){
  bool two=view>.5&&((view<1.5)||split>.5);
@@ -103,12 +104,13 @@ void main(){
   float r=ratio();vec2 f=asp>r?vec2(r/asp,1.):vec2(1.,asp/r);vec2 u=q/(f*zoom)*.5+.5;u.y=1.-u.y;vec3 o=u.x<0.||u.x>1.||u.y<0.||u.y>1.?back(normalize(vec3(q.x*asp*.7,1.,q.y*.7)),0.)+halo(u,0.):pick(u,0.);gl_FragColor=vec4(o,1);return;}
  float eye=step(0.,q.x);vec2 mm=q*vec2(scr,scr/asp)*.5;
  vec2 tn=(mm-vec2((eye*2.-1.)*spc*.5,lift))/dist;float r2=dot(tn,tn);
+ vec2 flatTn=tn;
  if(dis>.5)tn*=1.+.34*r2+.55*r2*r2;
  float lim=tan(radians(fov*.5));lim*=dis>.5?1.+.34*lim*lim+.55*lim*lim*lim*lim:1.;
  if(length(tn)>lim*1.2||abs(q.x)<.004){gl_FragColor=vec4(0,0,0,1);return;}
  float z=view>1.5?1./zoom:1.,k=fix*.004*r2;
  vec3 c=world(tn*z,eye);if(k!=0.){c.r=world(tn*z*(1.+k),eye).r;c.b=world(tn*z*(1.-k),eye).b;}
- c=bar(c,tn);float l=length(tn);
+ c=bar(c,flatTn);float l=length(tn);
  if(ret>.5&&l<.02)c=vec3(1);if(prog>0.&&abs(l-.055)<.01&&fract(atan(tn.x,tn.y)/6.2831853)<prog)c=vec3(.37,.83,.78);
  gl_FragColor=vec4(c,1);}`));
 gl.linkProgram(p);gl.useProgram(p);
@@ -139,7 +141,7 @@ function matrix(){
  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  return[cy,sy,0, sy*sp,-cy*sp,cp, sy*cp,-cy*cp,-sp];
 }
-const menu=document.createElement('canvas'),x2=menu.getContext('2d'),mt=gl.createTexture();menu.width=1024;menu.height=400;
+const menu=document.createElement('canvas'),x2=menu.getContext('2d'),mt=gl.createTexture();menu.width=1024;menu.height=500;
 gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(U('mn'),2);
 let mtop=-.45,drawn='';
 const step=(id,by)=>{const e=$(id);e.value=+e.value+by},turnOn=id=>$(id).getAttribute('aria-pressed')==='true'?' on':' off';
@@ -150,27 +152,30 @@ const rows=[
  [[()=>'Scene: '+$('scene').selectedOptions[0].text,()=>cyc('scene'),1],[()=>'Light '+Math.round($('bright').value*100)+'%',()=>{const e=$('bright');e.value=+e.value>=1?.2:+e.value+.2},1],[()=>'3D'+turnOn('d3'),()=>$('d3').onclick()],[()=>'Glow'+turnOn('ambb'),()=>$('ambb').onclick()],[()=>'Speed '+$('speed').value+'×',()=>cyc('speed'),1]]];
 const time=t=>{t=t|0;const h=t/3600|0,m=(t/60|0)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(t%60).padStart(2,'0')};
 function paint(pr){const dur=v.duration||0,at=dur?v.currentTime/dur:0,labels=rows.map(r=>r.map(b=>typeof b[0]==='function'?b[0]():b[0]));
- const key=[hov,pr*20|0,v.currentTime|0,dur|0,labels].join();if(key===drawn)return;drawn=key;
- x2.fillStyle='#101416';x2.fillRect(0,0,1024,400);x2.textBaseline='middle';x2.textAlign='center';
+ const key=[hov,pr*20|0,v.currentTime|0,dur|0,v.volume,labels].join();if(key===drawn)return;drawn=key;
+ x2.fillStyle='#101416';x2.fillRect(0,0,1024,500);x2.textBaseline='middle';x2.textAlign='center';
  x2.fillStyle='#fff';x2.font='30px system-ui';x2.fillText(time(v.currentTime)+' / '+time(dur),512,26);
  x2.fillStyle='#455';x2.fillRect(50,55,924,24);x2.fillStyle='#5fd3c6';x2.fillRect(50,55,924*at,24);
  if(hov[0]==='t'){const f=+hov.slice(1)/100;x2.fillStyle='#fff';x2.fillRect(48+924*f,45,5,44);x2.fillText(time(f*dur),Math.max(90,Math.min(934,50+924*f)),26+0*f)}
  labels.forEach((r,j)=>r.forEach((t,i)=>{const w=1024/r.length,x=i*w,y=100+j*100,on=hov===j+':'+i;
   if(rows[j][i][1]){x2.fillStyle=on?'#0b7a75':'#283236';x2.fillRect(x+6,y+8,w-12,84);if(on){x2.fillStyle='#fff';x2.fillRect(x+6,y+84,(w-12)*pr,8)}}
   x2.fillStyle='#fff';x2.fillText(t,x+w/2,y+50,w-20)}));
+ x2.fillStyle='#fff';x2.fillText('Volume '+Math.round(v.volume*100)+'%',512,426);x2.fillStyle='#455';x2.fillRect(50,455,924,24);x2.fillStyle='#5fd3c6';x2.fillRect(50,455,924*v.volume,24);
+ if(hov[0]==='v'){x2.fillStyle='#fff';x2.fillRect(48+924*hov.slice(1)/100,445,5,44)}
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,menu)}
 function gaze(M,on){
  const r=rot%2?v.videoHeight/(v.videoWidth/(sbs?2:1)):(v.videoWidth/(sbs?2:1))/v.videoHeight;
  mtop=view===1?-Math.min(Math.atan(.6*$('zoom').value/r),.8)-.05:-.45;
- const az=Math.atan2(-M[6],-M[7]),el=Math.asin(Math.max(-1,Math.min(1,-M[8]))),u=az/1.1+.5,y=(mtop-el)/.42*4,now=performance.now();
+ const az=Math.atan2(-M[6],-M[7]),el=Math.asin(Math.max(-1,Math.min(1,-M[8]))),u=az/1.1+.5,y=(mtop-el)/.525*5,now=performance.now();
  let h='';ret=0;
  if(pending){hov='';paint(0);return Math.max(.01,1-(pending-now)/3000)}
- if(on&&u>=0&&u<1&&y>-.3&&y<4){ret=1;const j=Math.floor(y);
-  if(j===0)h='t'+Math.round(Math.max(0,Math.min(1,(u*1024-50)/924))*100);
+ if(on&&u>=0&&u<1&&y>-.3&&y<5){ret=1;const j=Math.floor(y);
+  if(j===4)h='v'+Math.round(Math.max(0,Math.min(1,(u*1024-50)/924))*20)*5;
+  else if(j<=0)h='t'+Math.round(Math.max(0,Math.min(1,(u*1024-50)/924))*100);
   else if(j>0){const i=Math.floor(u*rows[j-1].length);if(rows[j-1][i][1])h=(j-1)+':'+i}}
  if(h!==hov){hov=h;since=now;done=false}
  let pr=!h||done?0:Math.min(1,(now-since)/1500);
- if(pr===1){if(h[0]==='t'){if(v.duration)v.currentTime=+h.slice(1)/100*v.duration;done=true}
+ if(pr===1){if(h[0]==='v'){setVol(+h.slice(1)/100);done=true}else if(h[0]==='t'){if(v.duration)v.currentTime=+h.slice(1)/100*v.duration;done=true}
   else{const[j,i]=h.split(':'),b=rows[j][i];b[1]();if(b[2])since=now;else done=true}pr=0}
  paint(pr);return pr}
 function recentre(){pending=performance.now()+3000;$('note').textContent='Look where you want the video. Moving it in 3 seconds.'}
@@ -192,6 +197,9 @@ function draw(){requestAnimationFrame(draw);
 }
 let seeking=false;
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);reset();v.src=url;$('msg').textContent='';v.playbackRate=+$('speed').value;v.play().catch(()=>{})};
+function setVol(x){v.volume=x;$('vol').value=x}
+$('vol').oninput=e=>setVol(+e.target.value);
+v.ontimeupdate=()=>{if(v.currentTime>3&&v.webkitAudioDecodedByteCount===0)$('note').textContent='No audio is being decoded. This file’s sound format is probably not supported by the browser; convert the audio to AAC.'};
 v.onerror=()=>$('msg').textContent='This video format can’t play here. Try an MP4 (H.264) file.';
 v.onplay=()=>$('play').textContent='Pause';v.onpause=()=>$('play').textContent='Play';
 $('play').onclick=()=>v.paused?v.play().catch(()=>{}):v.pause();
