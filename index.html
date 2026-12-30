@@ -141,7 +141,7 @@ function matrix(){
 }
 const menu=document.createElement('canvas'),x2=menu.getContext('2d'),mt=gl.createTexture();menu.width=1024;menu.height=400;
 gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);for(const k of['WRAP_S','WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(U('mn'),2);
-let top=-.45,drawn='';
+let mtop=-.45,drawn='';
 const step=(id,by)=>{const e=$(id);e.value=+e.value+by},turnOn=id=>$(id).getAttribute('aria-pressed')==='true'?' on':' off';
 const cyc=(id)=>{const e=$(id);e.selectedIndex=(e.selectedIndex+1)%e.options.length;if(e.onchange)e.onchange({target:e})};
 const rows=[
@@ -161,8 +161,8 @@ function paint(pr){const dur=v.duration||0,at=dur?v.currentTime/dur:0,labels=row
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mt);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,menu)}
 function gaze(M,on){
  const r=rot%2?v.videoHeight/(v.videoWidth/(sbs?2:1)):(v.videoWidth/(sbs?2:1))/v.videoHeight;
- top=view===1?-Math.min(Math.atan(.6*$('zoom').value/r),.8)-.05:-.45;
- const az=Math.atan2(-M[6],-M[7]),el=Math.asin(Math.max(-1,Math.min(1,-M[8]))),u=az/1.1+.5,y=(top-el)/.42*4,now=performance.now();
+ mtop=view===1?-Math.min(Math.atan(.6*$('zoom').value/r),.8)-.05:-.45;
+ const az=Math.atan2(-M[6],-M[7]),el=Math.asin(Math.max(-1,Math.min(1,-M[8]))),u=az/1.1+.5,y=(mtop-el)/.42*4,now=performance.now();
  let h='';ret=0;
  if(pending){hov='';paint(0);return Math.max(.01,1-(pending-now)/3000)}
  if(on&&u>=0&&u<1&&y>-.3&&y<4){ret=1;const j=Math.floor(y);
@@ -187,7 +187,7 @@ function draw(){requestAnimationFrame(draw);
  for(const k in set)gl.uniform1f(U(k),set[k]);
  const raw=matrix();
  if(pending&&performance.now()>=pending){anchor={az:Math.atan2(-raw[6],-raw[7]),el:Math.max(-1.4,Math.min(1.4,Math.asin(Math.max(-1,Math.min(1,-raw[8])))))};pending=0;$('note').textContent='Video recentred.'}
- const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,ret,top,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
+ const M=anchored(raw),look=view===1||(view>1&&split)?1:0,pr=gaze(M,look);for(const[k,x]of Object.entries({look,ret,top:mtop,prog:pr,playing:v.paused?0:1}))gl.uniform1f(U(k),x);gl.uniformMatrix3fv(U('m'),false,M);gl.drawArrays(gl.TRIANGLES,0,3);
  if(!seeking&&v.duration)$('seek').value=v.currentTime/v.duration*1000;
 }
 let seeking=false;
